@@ -15,6 +15,19 @@ declare module "@swgoh-utils/comlink" {
     lifetimeValue: number
   }
 
+  export interface ComlinkPlayerSeasonStatus {
+    seasonId: string
+    eventInstanceId: string
+    league: string
+    wins: number
+    losses: number
+    seasonPoints: number
+    division: number
+    rank: number
+    joinTime: string
+    endTime: string
+  }
+
   export interface ComlinkGuildMember {
     playerId: string
     playerName: string
@@ -24,11 +37,13 @@ declare module "@swgoh-utils/comlink" {
     squadPower: number
     guildJoinTime: string
     galacticPower: string
+    shipGalacticPower?: string
+    characterGalacticPower?: string
     playerTitle: string
     playerPortrait: string
     leagueId: string
     memberContribution?: ComlinkGuildMemberContribution[]
-    // ...other fields as needed
+    seasonStatus?: ComlinkPlayerSeasonStatus[]
   }
 
   export interface ComlinkGuildProfile {
@@ -41,13 +56,13 @@ declare module "@swgoh-utils/comlink" {
     guildGalacticPower: string
     bannerColorId: string
     bannerLogoId: string
-    // ...other fields as needed
   }
 
   export interface ComlinkGuildRaidMember {
     playerId: string
     memberProgress: number
-    rank: number
+    memberRank: number
+    memberAttempt?: number
   }
 
   export interface ComlinkGuildRaidResult {
@@ -59,13 +74,104 @@ declare module "@swgoh-utils/comlink" {
     raidMember: ComlinkGuildRaidMember[]
   }
 
+  // Territory War types
+  export interface ComlinkTWResult {
+    territoryWarId: string
+    score: number
+    opponentScore: number
+    power: number
+    endTimeSeconds?: string
+  }
+
+  // Territory Battle zone status types
+  export interface ComlinkTBZoneStatus {
+    zoneId: string
+    zoneState: number // 1=not started, 3=in progress, 4=completed
+    score: string
+    channelId: string
+    commandMessage: string
+    commandState: number
+  }
+
+  export interface ComlinkTBConflictZoneStatus {
+    zoneStatus: ComlinkTBZoneStatus
+  }
+
+  export interface ComlinkTerritoryBattleStatus {
+    conflictZoneStatus?: ComlinkTBConflictZoneStatus[]
+    strikeZoneStatus?: { playersParticipated: number; zoneStatus: ComlinkTBZoneStatus }[]
+    reconZoneStatus?: { playersParticipated: number; zoneStatus: ComlinkTBZoneStatus }[]
+  }
+
+  // TB Event Log types (from getEvents / guild activity logs)
+  export interface ComlinkTBEventUnit {
+    squadId: string
+    unitIdentifier: string
+    level: number
+    tier: number
+    unitRelicTier: number
+  }
+
+  export interface ComlinkTBEventZoneData {
+    zoneId: string
+    scoreDelta: string
+    scoreTotal: string
+    state: number
+    mapId: string
+    mapInstanceId?: string
+    participationDelta?: number
+    participationTotal?: number
+    sourceZoneId?: string
+    instanceType?: number
+    guildId?: string
+  }
+
+  export interface ComlinkTBEventPayload {
+    units?: ComlinkTBEventUnit[]
+    zoneData?: ComlinkTBEventZoneData
+    platoonId?: string
+  }
+
+  export interface ComlinkTBEventInfo {
+    data: { type: string }[]
+    id: string
+    channelId: string
+    eventType: number
+    eventSubtype?: string
+    timestamp: string
+    authorId: string
+    authorName: string
+    message: string
+    correlationId?: string
+  }
+
+  export interface ComlinkTBEvent {
+    info: ComlinkTBEventInfo
+    payload: ComlinkTBEventPayload
+  }
+
+  export interface ComlinkTBEventLog {
+    code: number
+    instanceId: string
+    event: ComlinkTBEvent[]
+  }
+
+  // Guild event tracker
+  export interface ComlinkGuildEventTracker {
+    definitionId: string
+    completedStars?: number
+    endTime: string
+  }
+
   export interface ComlinkGuildData {
     guild: {
       member: ComlinkGuildMember[]
       recentRaidResult: ComlinkGuildRaidResult[]
+      recentTerritoryWarResult?: ComlinkTWResult[]
+      territoryBattleStatus?: ComlinkTerritoryBattleStatus[]
+      guildEventTracker?: ComlinkGuildEventTracker[]
       profile: ComlinkGuildProfile
       nextChallengesRefresh: string
-      // ...other fields as needed
     }
   }
 
@@ -76,7 +182,6 @@ declare module "@swgoh-utils/comlink" {
     level: number
     gear: number
     relic: { currentTier: number }
-    // ...other fields as needed
   }
 
   export interface ComlinkPlayerData {
@@ -86,7 +191,6 @@ declare module "@swgoh-utils/comlink" {
     level: number
     guildId?: string
     guildName?: string
-    // ...other fields as needed
   }
 
   export interface ComlinkGameUnit {
@@ -94,18 +198,15 @@ declare module "@swgoh-utils/comlink" {
     nameKey: string
     baseId: string
     combatType: number
-    // ...other fields as needed
   }
 
   export interface ComlinkGameData {
     units: ComlinkGameUnit[]
-    // ...other fields as needed
   }
 
   export default class ComlinkStub {
     constructor(options?: ComlinkStubOptions)
 
-    // Public methods (async, return Promise<any> for now)
     getUnitStats(
       requestPayload: any,
       flags?: string[],
@@ -140,6 +241,5 @@ declare module "@swgoh-utils/comlink" {
       playerId?: string,
       playerDetailsOnly?: boolean,
     ): Promise<any>
-    // ...add more methods as needed from the JS source
   }
 }

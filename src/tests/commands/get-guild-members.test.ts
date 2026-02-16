@@ -184,7 +184,7 @@ describe("GetGuildMembersCommand", () => {
       const field = embed.data.fields![0]
       expect(field.name).toContain("TestPlayer")
       expect(field.value).toContain("player123")
-      expect(field.value).toContain("5,000,000")
+      expect(field.value).toContain((5000000).toLocaleString())
     })
   })
 

@@ -4,6 +4,7 @@ import { EmbedBuilder, TextChannel, userMention } from "discord.js"
 import { DiscordBotClient } from "../discord-bot-client"
 import { normalizeAllyCode } from "../utils/ally-code"
 import { ViolationSummaryService } from "./violation-summary"
+import { WarningService } from "./warning-service"
 
 interface TicketViolator {
   id: string
@@ -14,6 +15,7 @@ interface TicketViolator {
 export class TicketMonitorService {
   private client: DiscordBotClient
   private summaryService: ViolationSummaryService
+  private warningService: WarningService | null
   private checkInterval: NodeJS.Timeout | null = null
   private processedRefreshTimes: Set<string> = new Set() // Track processed refresh times
   private reminderSentTimes: Set<string> = new Set()
@@ -31,9 +33,11 @@ export class TicketMonitorService {
   constructor(
     client: DiscordBotClient,
     summaryService?: ViolationSummaryService,
+    warningService?: WarningService,
   ) {
     this.client = client
     this.summaryService = summaryService ?? new ViolationSummaryService(client)
+    this.warningService = warningService ?? null
     this.isDevMode = process.env.NODE_ENV === "development"
   }
 
@@ -255,6 +259,18 @@ export class TicketMonitorService {
         guildData.guild.profile.name,
         violators,
       )
+
+      // Generate automatic warnings for violators
+      if (this.warningService) {
+        await this.warningService.generateTicketWarnings(
+          guildId,
+          violators.map((v) => ({
+            playerId: v.id,
+            playerName: v.name,
+            tickets: v.tickets,
+          })),
+        )
+      }
     } else {
       await this.sendSuccessNotification(
         channelId,

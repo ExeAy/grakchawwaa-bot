@@ -18,44 +18,13 @@ const QUERIES = {
     ORDER BY date DESC
     LIMIT 7;
   `,
-  GET_CUSTOM_PERIOD_VIOLATIONS: `
-    SELECT guild_id, date, ticket_counts
-    FROM ticketViolations
-    WHERE guild_id = $1
-      AND date >= NOW() - INTERVAL '$2 days'
-    ORDER BY date DESC;
-  `,
 } as const
 
 export class TicketViolationPGClient {
   private pool: Pool
 
-  constructor() {
-    const isProduction = process.env.NODE_ENV === "production"
-    const connectionConfig = isProduction
-      ? {
-          connectionString: process.env.PG_DATABASE_URL,
-          ssl: {
-            rejectUnauthorized: false,
-          },
-        }
-      : {
-          user: process.env.PGUSER,
-          host: process.env.PGHOST,
-          database: process.env.PGDATABASE,
-          password: process.env.PGPASSWORD,
-          port: parseInt(process.env.PGPORT || "5432", 10),
-        }
-
-    this.pool = new Pool(connectionConfig)
-
-    this.pool.on("error", (err) => {
-      console.error("Unexpected error on idle client", err)
-    })
-  }
-
-  public async disconnect(): Promise<void> {
-    await this.pool.end()
+  constructor(pool: Pool) {
+    this.pool = pool
   }
 
   private async query<T extends QueryResultRow>(
@@ -70,12 +39,8 @@ export class TicketViolationPGClient {
     }
   }
 
-  /**
-   * Process database rows to ensure ticket_counts values are numbers
-   */
   private processRows(rows: TicketViolationRow[]): TicketViolationRow[] {
     return rows.map((row) => {
-      // Ensure ticket_counts exists and convert string values to numbers
       if (row.ticket_counts) {
         const ticketCounts: Record<string, number> = {}
         for (const [playerId, count] of Object.entries(row.ticket_counts)) {
@@ -153,15 +118,14 @@ export class TicketViolationPGClient {
     }
 
     try {
-      // For parameterized intervals, we need to build the query dynamically
       const query = `
         SELECT guild_id, date, ticket_counts
         FROM ticketViolations
         WHERE guild_id = $1
-          AND date >= NOW() - INTERVAL '${days} days'
+          AND date >= NOW() - make_interval(days => $2)
         ORDER BY date DESC;
       `
-      const result = await this.query<TicketViolationRow>(query, [guildId])
+      const result = await this.query<TicketViolationRow>(query, [guildId, days])
       return this.processRows(result.rows)
     } catch (error) {
       console.error(`Error getting ${days}-day ticket violations:`, error)

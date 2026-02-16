@@ -13,7 +13,7 @@ const QUERIES = {
   ADD_USER: `
     INSERT INTO players (discord_id, ally_code, alt_ally_codes, registered_at)
     VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
-    ON CONFLICT (discord_id) DO UPDATE 
+    ON CONFLICT (discord_id) DO UPDATE
     SET ally_code = $2, alt_ally_codes = $3;
   `,
   GET_PLAYER: `
@@ -35,32 +35,8 @@ const QUERIES = {
 export class PlayerPGClient {
   private pool: Pool
 
-  constructor() {
-    const isProduction = process.env.NODE_ENV === "production"
-    const connectionConfig = isProduction
-      ? {
-          connectionString: process.env.PG_DATABASE_URL,
-          ssl: {
-            rejectUnauthorized: false,
-          },
-        }
-      : {
-          user: process.env.PGUSER,
-          host: process.env.PGHOST,
-          database: process.env.PGDATABASE,
-          password: process.env.PGPASSWORD,
-          port: parseInt(process.env.PGPORT || "5432", 10),
-        }
-
-    this.pool = new Pool(connectionConfig)
-
-    this.pool.on("error", (err) => {
-      console.error("Unexpected error on idle client", err)
-    })
-  }
-
-  public async disconnect(): Promise<void> {
-    await this.pool.end()
+  constructor(pool: Pool) {
+    this.pool = pool
   }
 
   private async query<T extends QueryResultRow>(
@@ -90,6 +66,25 @@ export class PlayerPGClient {
       return true
     } catch (error) {
       console.error("Error adding user:", error)
+      return false
+    }
+  }
+
+  public async addUserById(
+    discordId: string,
+    allyCode: string,
+    altAllyCodes: string[] = [],
+  ): Promise<boolean> {
+    if (!discordId || !allyCode) {
+      console.error("Invalid player data")
+      return false
+    }
+
+    try {
+      await this.query(QUERIES.ADD_USER, [discordId, allyCode, altAllyCodes])
+      return true
+    } catch (error) {
+      console.error("Error adding user by ID:", error)
       return false
     }
   }
