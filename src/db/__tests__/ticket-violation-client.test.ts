@@ -6,7 +6,7 @@ import {
 
 // Access to the processRows method for testing
 // We need to cast to any to access private method
-const client = new TicketViolationPGClient()
+const client = new TicketViolationPGClient(null as any)
 const processRows = (rows: TicketViolationRow[]): TicketViolationRow[] => {
   return (client as any).processRows(rows)
 }

@@ -1,31 +1,9 @@
 import { Client } from "pg"
-import { setupPostgresClients } from "../src/db/postgres-client"
+import { CREATE_TABLES_QUERY, ALTER_GUILD_CHANNELS_QUERY } from "./db-schema"
 
 const initializeHerokuDatabase = async (): Promise<void> => {
-  const createTablesQuery = `
-    CREATE TABLE IF NOT EXISTS players (
-      discord_id text NOT NULL PRIMARY KEY,
-      ally_code char(9) NOT NULL,
-      alt_ally_codes char(9)[],
-      registered_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
-    );
-
-    CREATE TABLE IF NOT EXISTS ticketViolations (
-      guild_id text NOT NULL,
-      date timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      ticket_counts jsonb NOT NULL,
-      PRIMARY KEY (guild_id, date)
-    );
-
-    CREATE TABLE IF NOT EXISTS guildMessageChannels (
-      guild_id text NOT NULL PRIMARY KEY,
-      ticket_collection_channel_id text,
-      next_ticket_collection_refresh_time text,
-      ticket_reminder_channel_id text,
-      anniversary_channel_id text
-    );
-
-    -- Create a function to delete old records
+  const cleanupTriggersQuery = `
+    -- Ticket violations cleanup (>3 months)
     CREATE OR REPLACE FUNCTION delete_old_ticket_violations() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -35,17 +13,99 @@ const initializeHerokuDatabase = async (): Promise<void> => {
       RETURN NULL;
     END;
     $$;
-
-    -- Create or replace the trigger
     DROP TRIGGER IF EXISTS cleanup_old_violations ON ticketViolations;
-    
     CREATE TRIGGER cleanup_old_violations
       AFTER INSERT ON ticketViolations
       EXECUTE PROCEDURE delete_old_ticket_violations();
 
+    -- Warnings cleanup (>6 months)
+    CREATE OR REPLACE FUNCTION delete_old_warnings() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+    BEGIN
+      DELETE FROM warnings
+      WHERE created_at < NOW() - INTERVAL '6 months';
+      RETURN NULL;
+    END;
+    $$;
+    DROP TRIGGER IF EXISTS cleanup_old_warnings ON warnings;
+    CREATE TRIGGER cleanup_old_warnings
+      AFTER INSERT ON warnings
+      EXECUTE PROCEDURE delete_old_warnings();
+
+    -- Raid results cleanup (>3 months)
+    CREATE OR REPLACE FUNCTION delete_old_raid_results() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+    BEGIN
+      DELETE FROM raid_results
+      WHERE created_at < NOW() - INTERVAL '3 months';
+      RETURN NULL;
+    END;
+    $$;
+    DROP TRIGGER IF EXISTS cleanup_old_raid_results ON raid_results;
+    CREATE TRIGGER cleanup_old_raid_results
+      AFTER INSERT ON raid_results
+      EXECUTE PROCEDURE delete_old_raid_results();
+
+    -- TB results cleanup (>3 months)
+    CREATE OR REPLACE FUNCTION delete_old_tb_results() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+    BEGIN
+      DELETE FROM tb_results
+      WHERE created_at < NOW() - INTERVAL '3 months';
+      DELETE FROM tb_player_results
+      WHERE created_at < NOW() - INTERVAL '3 months';
+      RETURN NULL;
+    END;
+    $$;
+    DROP TRIGGER IF EXISTS cleanup_old_tb_results ON tb_results;
+    CREATE TRIGGER cleanup_old_tb_results
+      AFTER INSERT ON tb_results
+      EXECUTE PROCEDURE delete_old_tb_results();
+
+    -- TW results cleanup (>3 months)
+    CREATE OR REPLACE FUNCTION delete_old_tw_results() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+    BEGIN
+      DELETE FROM tw_results
+      WHERE created_at < NOW() - INTERVAL '3 months';
+      DELETE FROM tw_player_results
+      WHERE created_at < NOW() - INTERVAL '3 months';
+      RETURN NULL;
+    END;
+    $$;
+    DROP TRIGGER IF EXISTS cleanup_old_tw_results ON tw_results;
+    CREATE TRIGGER cleanup_old_tw_results
+      AFTER INSERT ON tw_results
+      EXECUTE PROCEDURE delete_old_tw_results();
+
+    -- TB deadlines cleanup (>1 month)
+    CREATE OR REPLACE FUNCTION delete_old_tb_deadlines() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+    BEGIN
+      DELETE FROM tb_deadlines
+      WHERE created_at < NOW() - INTERVAL '1 month';
+      RETURN NULL;
+    END;
+    $$;
+    DROP TRIGGER IF EXISTS cleanup_old_tb_deadlines ON tb_deadlines;
+    CREATE TRIGGER cleanup_old_tb_deadlines
+      AFTER INSERT ON tb_deadlines
+      EXECUTE PROCEDURE delete_old_tb_deadlines();
+
     -- Initial cleanup of old records
-    DELETE FROM ticketViolations
-    WHERE date < NOW() - INTERVAL '3 months';
+    DELETE FROM ticketViolations WHERE date < NOW() - INTERVAL '3 months';
+    DELETE FROM warnings WHERE created_at < NOW() - INTERVAL '6 months';
+    DELETE FROM raid_results WHERE created_at < NOW() - INTERVAL '3 months';
+    DELETE FROM tb_results WHERE created_at < NOW() - INTERVAL '3 months';
+    DELETE FROM tb_player_results WHERE created_at < NOW() - INTERVAL '3 months';
+    DELETE FROM tw_results WHERE created_at < NOW() - INTERVAL '3 months';
+    DELETE FROM tw_player_results WHERE created_at < NOW() - INTERVAL '3 months';
+    DELETE FROM tb_deadlines WHERE created_at < NOW() - INTERVAL '1 month';
   `
 
   const client = new Client({
@@ -57,7 +117,12 @@ const initializeHerokuDatabase = async (): Promise<void> => {
 
   try {
     await client.connect()
-    await client.query(createTablesQuery)
+    // Create all tables
+    await client.query(CREATE_TABLES_QUERY)
+    // Alter existing tables (add new columns if missing)
+    await client.query(ALTER_GUILD_CHANNELS_QUERY)
+    // Create cleanup triggers
+    await client.query(cleanupTriggersQuery)
     console.log("Heroku database tables created successfully.")
   } catch (error) {
     console.error("Error creating Heroku database tables:", error)
@@ -68,7 +133,6 @@ const initializeHerokuDatabase = async (): Promise<void> => {
 
 ;(async () => {
   try {
-    setupPostgresClients()
     await initializeHerokuDatabase()
     console.log("Heroku database initialization complete.")
   } catch (error) {

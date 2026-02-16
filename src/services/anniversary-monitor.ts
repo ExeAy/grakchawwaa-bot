@@ -147,20 +147,6 @@ export class AnniversaryMonitorService {
       return null
     }
 
-    guildData.guild.member.push({
-      playerId: "123",
-      playerName: "Test Player",
-      playerLevel: 85,
-      memberLevel: 1,
-      lastActivityTime: "1684650758",
-      squadPower: 1000,
-      guildJoinTime: "1684650758",
-      galacticPower: "1000",
-      playerTitle: "Test Title",
-      playerPortrait: "Test Portrait",
-      leagueId: "123",
-      memberContribution: [],
-    })
     return guildData
   }
 

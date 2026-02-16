@@ -1,5 +1,5 @@
 import { Client } from "pg"
-import { CREATE_TABLES_QUERY } from "./db-schema"
+import { ALTER_GUILD_CHANNELS_QUERY, CREATE_TABLES_QUERY } from "./db-schema"
 
 export interface DatabaseConfig {
   user: string
@@ -27,6 +27,7 @@ export const initializeDatabase = async (
   try {
     await client.connect()
     await client.query(CREATE_TABLES_QUERY)
+    await client.query(ALTER_GUILD_CHANNELS_QUERY)
     console.log("Database tables created successfully.")
   } catch (error) {
     console.error("Error creating database tables:", error)

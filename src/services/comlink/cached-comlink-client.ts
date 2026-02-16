@@ -1,5 +1,5 @@
 import { container } from "@sapphire/pieces"
-import { ComlinkGuildData, ComlinkPlayerData } from "@swgoh-utils/comlink"
+import { ComlinkGuildData, ComlinkPlayerData, ComlinkTBEventLog } from "@swgoh-utils/comlink"
 import { CacheService } from "../cache-service"
 
 export class CachedComlinkClient {
@@ -51,7 +51,7 @@ export class CachedComlinkClient {
 
         if (isTransientError && attempt < CachedComlinkClient.MAX_RETRIES) {
           const delay =
-            CachedComlinkClient.BASE_DELAY * Math.pow(2, attempt) // Exponential backoff
+            CachedComlinkClient.BASE_DELAY * Math.pow(2, attempt)
           console.warn(
             `Transient error (${statusCode}) in ${operationName} (attempt ${attempt + 1}/${CachedComlinkClient.MAX_RETRIES + 1}). Retrying in ${delay}ms...`,
           )
@@ -59,12 +59,10 @@ export class CachedComlinkClient {
           continue
         }
 
-        // If it's not a transient error or we've exhausted retries, throw
         throw error
       }
     }
 
-    // This should never be reached, but TypeScript needs it
     throw new Error(`Failed ${operationName} after ${CachedComlinkClient.MAX_RETRIES + 1} attempts`)
   }
 
@@ -91,6 +89,33 @@ export class CachedComlinkClient {
         this.retryWithBackoff(
           () => container.comlinkClient.getPlayer(allyCode),
           `getPlayer(${allyCode})`,
+        ),
+    )
+  }
+
+  public async getEvents(): Promise<ComlinkTBEventLog | null> {
+    const cacheKey = `events:global`
+    return this.cache.getOrSet(
+      cacheKey,
+      () =>
+        this.retryWithBackoff(
+          () => container.comlinkClient.getEvents(),
+          `getEvents()`,
+        ),
+      5 * 60 * 1000, // 5 minute TTL for events
+    )
+  }
+
+  public async getPlayerArenaProfile(
+    allyCode: string,
+  ): Promise<unknown> {
+    const cacheKey = `arena:${allyCode}`
+    return this.cache.getOrSet(
+      cacheKey,
+      () =>
+        this.retryWithBackoff(
+          () => container.comlinkClient.getPlayerArenaProfile(allyCode),
+          `getPlayerArenaProfile(${allyCode})`,
         ),
     )
   }

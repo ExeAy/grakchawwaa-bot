@@ -1,4 +1,5 @@
 import { Command } from "@sapphire/framework"
+import { container } from "@sapphire/pieces"
 import { User, userMention } from "discord.js"
 import { Player } from "../../model/player"
 import { normalizeAllyCode, sanitizeAllyCodeList } from "../../utils/ally-code"
@@ -124,9 +125,36 @@ export class RegisterPlayerCommand extends Command {
       requestedBy,
     )}.`
 
+    // Trigger welcome message (fire-and-forget)
+    this.triggerWelcome(allyCode, targetUser.id, interaction.guildId).catch(
+      (err) => console.error("Error triggering welcome:", err),
+    )
+
     return interaction.reply({
       content: replyMessage,
     })
+  }
+
+  private async triggerWelcome(
+    allyCode: string,
+    discordUserId: string,
+    discordGuildId: string | null,
+  ): Promise<void> {
+    if (!discordGuildId) return
+    try {
+      const playerData = await container.comlinkClient.getPlayer(allyCode)
+      if (!playerData?.guildId) return
+
+      container.welcomeService?.handlePlayerRegistered({
+        guildId: playerData.guildId,
+        discordGuildId,
+        discordUserId,
+        playerName: playerData.name || "Unknown",
+        allyCode,
+      })
+    } catch {
+      // Best-effort welcome, don't block registration
+    }
   }
 
   private async updateExistingPlayer({

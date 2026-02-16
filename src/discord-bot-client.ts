@@ -12,6 +12,7 @@ export class DiscordBotClient extends SapphireClient {
         GatewayIntentBits.MessageContent,
         GatewayIntentBits.Guilds,
         GatewayIntentBits.GuildMessages,
+        GatewayIntentBits.GuildMembers,
       ],
       baseUserDirectory: __dirname,
     })
